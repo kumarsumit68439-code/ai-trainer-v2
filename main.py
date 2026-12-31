@@ -104,6 +104,9 @@ def train(req: Request, t: Train):
     if t.provider == "free":
         call = modal.Function.from_name("ai-trainer", "train").spawn(job, t.model, rows, t.epochs)
         info["ref"] = call.object_id
+    elif t.provider == "huggingface" and t.api_key:
+        info["ref"] = "hf-ready"
+        info["hf_token"] = t.api_key
     elif t.provider == "together" and t.api_key:
         client = Together(api_key=t.api_key)
         with tempfile.NamedTemporaryFile("w", suffix=".jsonl") as f:
@@ -129,6 +132,8 @@ class Status(BaseModel):
 @app.post("/api/jobs/{job}")
 def status(req: Request, job: str, s: Status):
     info = mine(req, job)
+    if info["provider"] == "huggingface":
+        return {"status": "completed", "message": "Hugging Face model chat ke liye ready hai!"}
     if info["provider"] == "together":
         ft = Together(api_key=s.api_key).fine_tuning.retrieve(info["ref"])
         return {"status": str(ft.status), "output": getattr(ft, "x_model_output_name", None) or getattr(ft, "output_name", None)}
@@ -143,9 +148,22 @@ def status(req: Request, job: str, s: Status):
 class Chat(BaseModel):
     job: str
     prompt: str
+    api_key: str = ""
 
 @app.post("/api/chat")
 def chat(req: Request, c: Chat):
-    if mine(req, c.job)["provider"] != "free":
+    info = mine(req, c.job)
+    if info["provider"] == "huggingface":
+        tok = c.api_key or info.get("hf_token", "")
+        r = httpx.post(
+            "https://huggingface.co",
+            headers={"Authorization": f"Bearer {tok}"},
+            json={"model": info["model"], "messages": [{"role": "user", "content": c.prompt[:2000]}], "max_tokens": 256},
+            timeout=60
+        )
+        if r.status_code >= 400:
+            raise HTTPException(400, f"HF Error: {r.text[:200]}")
+        return {"reply": r.json()["choices"][0]["message"]["content"]}
+    if info["provider"] != "free":
         raise HTTPException(400, "Together model ko Together par test karo")
     return {"reply": modal.Function.from_name("ai-trainer", "generate").remote(c.job, c.prompt[:2000])}

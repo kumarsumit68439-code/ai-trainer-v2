@@ -30,15 +30,17 @@ def train(job_id, model_name, rows, epochs):
 
 @app.function(image=image, timeout=600, volumes={"/models": vol})
 def generate(job_id, prompt):
+    import torch
     from peft import PeftModel
     from transformers import AutoModelForCausalLM, AutoTokenizer
+    device = "cuda" if torch.cuda.is_available() else "cpu"
     vol.reload()
     path = f"/models/{job_id}"
     with open(f"{path}/base.json") as f:
         base = json.load(f)["base"]
     tok = AutoTokenizer.from_pretrained(path)
-    model = PeftModel.from_pretrained(AutoModelForCausalLM.from_pretrained(base), path).to("cuda")
+    model = PeftModel.from_pretrained(AutoModelForCausalLM.from_pretrained(base), path).to(device)
     ids = tok.apply_chat_template([{"role": "user", "content": prompt}], add_generation_prompt=True,
-                                  return_tensors="pt", return_dict=True).to("cuda")
+                                  return_tensors="pt", return_dict=True).to(device)
     new = model.generate(**ids, max_new_tokens=256)
     return tok.decode(new[0][ids["input_ids"].shape[1]:], skip_special_tokens=True)

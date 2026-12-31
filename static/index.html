@@ -1,19 +1,36 @@
 <!doctype html><html lang="hi-Latn"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AI Trainer</title>
-<style>:root{color-scheme:light dark}body{font:16px/1.5 system-ui,sans-serif;max-width:36rem;margin:auto;padding:1rem}
-label{display:block;margin-top:1rem}select,input,button,textarea{font:inherit;width:100%;padding:.5rem;box-sizing:border-box}
-button{margin-top:1rem;cursor:pointer}pre{white-space:pre-wrap;border-left:4px solid #2563eb;padding-left:1rem}</style>
-<h1>Apna AI train karo</h1><p id="who"><a href="/login">GitHub se login karo</a></p>
-<div id="app" hidden>
-<label>Repository<select id="repo"></select></label><label>Training file (.jsonl)<select id="path"></select></label>
-<label>Tareeka<select id="provider"><option value="free">Open model, bina API key (Modal GPU)</option><option value="together">Together AI, apni API key se</option></select></label>
+<style>
+:root{--bg:#0f172a;--card:#1e293b;--text:#f8fafc;--muted:#94a3b8;--border:#334155;--accent:#2563eb;--input:#0f172a}
+body.light{--bg:#f8fafc;--card:#ffffff;--text:#0f172a;--muted:#475569;--border:#cbd5e1;--accent:#2563eb;--input:#f1f5f9}
+body{font:16px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--text);max-width:38rem;margin:auto;padding:1.25rem;transition:.2s}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem}
+.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:1.25rem;margin-top:1rem}
+label{display:block;margin-top:1rem;font-weight:600;font-size:.9rem;color:var(--text)}
+select,input,button,textarea{font:inherit;width:100%;padding:.65rem;margin-top:.35rem;box-sizing:border-box;border-radius:8px;border:1px solid var(--border);background:var(--input);color:var(--text)}
+button{background:var(--accent);color:#fff;border:none;font-weight:600;margin-top:1.1rem;cursor:pointer}
+button.theme-btn{width:auto;margin:0;padding:.4rem .8rem;background:var(--card);color:var(--text);border:1px solid var(--border)}
+a{color:#60a5fa;text-decoration:none;font-weight:600}
+pre{white-space:pre-wrap;border-left:4px solid var(--accent);padding:.75rem 1rem;background:var(--input);border-radius:6px;margin-top:1rem}
+</style>
+<div class="top"><h1>Apna AI train karo</h1><button class="theme-btn" id="theme">Theme Badlo</button></div>
+<p id="who"><a href="/login">GitHub se login karo</a></p>
+<div id="app" class="card" hidden>
+<label>Repository<select id="repo"></select></label>
+<label>Training file (.jsonl)<select id="path"></select></label>
+<label>Tareeka<select id="provider">
+  <option value="free">Open model, bina API key (Modal CPU/GPU)</option>
+  <option value="huggingface">Hugging Face Inference API (Free Token)</option>
+  <option value="together">Together AI, apni API key se</option>
+</select></label>
 <label>Model<input id="model" list="models" value="Qwen/Qwen2.5-0.5B-Instruct"></label>
 <datalist id="models"><option>Qwen/Qwen2.5-0.5B-Instruct<option>Qwen/Qwen2.5-1.5B-Instruct<option>HuggingFaceTB/SmolLM2-360M-Instruct<option>TinyLlama/TinyLlama-1.1B-Chat-v1.0</datalist>
 <label>Epochs<input id="epochs" type="number" value="3" min="1" max="10"></label>
-<label>Together API key (sirf Together ke liye)<input id="key" type="password"></label>
-<button id="go">Training shuru karo</button><pre id="log"></pre>
-<label>Trained model se pucho<textarea id="q"></textarea></label><button id="ask">Jawab lo</button></div>
+<label>API Key / HF Token (Hugging Face ya Together ke liye)<input id="key" type="password" placeholder="hf_... ya Together API key"></label>
+<button id="go">Training / Setup shuru karo</button><pre id="log">Ready...</pre>
+<label>Model se pucho<textarea id="q" rows="3" placeholder="Apna sawal likhein..."></textarea></label><button id="ask">Jawab lo</button></div>
 <script>
 const $=id=>document.getElementById(id);let job;
+$("theme").onclick=()=>document.body.classList.toggle("light");
 async function api(url,body){const r=await fetch(url,body&&{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
 const d=await r.json().catch(()=>({detail:"Server error "+r.status}));if(!r.ok)throw Error(typeof d.detail=="string"?d.detail:"Galat input");return d}
 const fill=(el,a)=>el.replaceChildren(...a.map(x=>new Option(x,x)));
@@ -21,9 +38,9 @@ const show=t=>$("log").textContent=t;
 async function files(){fill($("path"),[]);try{const f=await api("/api/files?repo="+encodeURIComponent($("repo").value));fill($("path"),f);if(!f.length)show("Is repo me .jsonl file nahi hai")}catch(e){show(e.message)}}
 api("/api/repos").then(d=>{$("app").hidden=false;$("who").textContent="Login: "+d.user;fill($("repo"),d.repos);files()}).catch(()=>{});
 $("repo").onchange=files;
-$("provider").onchange=()=>$("model").value=$("provider").value=="free"?"Qwen/Qwen2.5-0.5B-Instruct":"";
+$("provider").onchange=()=>$("model").value=$("provider").value=="together"?"":"Qwen/Qwen2.5-0.5B-Instruct";
 async function poll(){try{const s=await api("/api/jobs/"+job,{api_key:$("key").value});show(JSON.stringify(s,null,2));
 if(!/completed|failed|error|cancelled/i.test(s.status))setTimeout(poll,10000);else $("go").disabled=false}catch(e){show(e.message);$("go").disabled=false}}
 $("go").onclick=async()=>{$("go").disabled=true;show("Shuru ho raha hai...");try{job=(await api("/api/train",{repo:$("repo").value,path:$("path").value,provider:$("provider").value,model:$("model").value.trim(),epochs:+$("epochs").value,api_key:$("key").value})).job;poll()}catch(e){show(e.message);$("go").disabled=false}};
-$("ask").onclick=async()=>{show("Soch raha hai...");try{show((await api("/api/chat",{job,prompt:$("q").value})).reply)}catch(e){show(e.message)}};
+$("ask").onclick=async()=>{show("Soch raha hai...");try{show((await api("/api/chat",{job,prompt:$("q").value,api_key:$("key").value})).reply)}catch(e){show(e.message)}};
 </script></html>
