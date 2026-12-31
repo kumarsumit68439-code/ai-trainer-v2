@@ -5,7 +5,7 @@ vol = modal.Volume.from_name("ai-trainer-models", create_if_missing=True)
 image = modal.Image.debian_slim(python_version="3.11").pip_install(
     "torch", "transformers>=4.51,<5", "trl>=0.20,<1", "peft>=0.15,<1", "datasets", "accelerate")
 
-@app.function(image=image, gpu="T4", timeout=3600, volumes={"/models": vol})
+@app.function(image=image, timeout=3600, volumes={"/models": vol})
 def train(job_id, model_name, rows, epochs):
     import torch
     from datasets import Dataset
@@ -28,7 +28,7 @@ def train(job_id, model_name, rows, epochs):
     vol.commit()
     return {"loss": result.training_loss}
 
-@app.function(image=image, gpu="T4", timeout=600, volumes={"/models": vol})
+@app.function(image=image, timeout=600, volumes={"/models": vol})
 def generate(job_id, prompt):
     from peft import PeftModel
     from transformers import AutoModelForCausalLM, AutoTokenizer
