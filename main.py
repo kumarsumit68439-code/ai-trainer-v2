@@ -34,9 +34,12 @@ def check_repo(repo):
     if not re.fullmatch(r"[\w-]+/[\w.-]+", repo) or repo.endswith(".."):
         raise HTTPException(400, "Galat repo naam")
 
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
 @app.get("/")
+@app.get("/main.py")
 def home():
-    return FileResponse("static/index.html")
+    return FileResponse(os.path.join(BASE_DIR, "static", "index.html"))
 
 @app.get("/login")
 def login(req: Request):
